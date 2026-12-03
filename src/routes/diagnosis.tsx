@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Copy, Phone, Send, TicketCheck } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy, Phone, TicketCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Card, PageHeader, Stat, buttonVariants } from "@/components/fx";
 import { useAppState } from "@/lib/app-state";
 import { SUPPORT_CONTACT } from "@/lib/fixmyline";
@@ -11,14 +11,10 @@ import {
   GUARDRAILS,
   buildDiagnosticContext,
   formatContextText,
-  respond,
-  ticketCreatedReply,
-  type ChatTurn,
 } from "@/lib/diagnosticsEngine";
 import { cn } from "@/lib/utils";
 import { VdkEdgeWebchat } from "@/components/vdk-edge-webchat";
-import { BOTPRESS_CLIENT_ID } from "@/lib/botpress-config";
-import { cancelRequestId, clientContextFor, type TicketEvent } from "@/lib/botpress-sync";
+import { clientContextFor, type TicketEvent } from "@/lib/botpress-sync";
 
 export const Route = createFileRoute("/diagnosis")({
   head: () => ({
@@ -42,80 +38,27 @@ export const Route = createFileRoute("/diagnosis")({
   component: Diagnosis,
 });
 
-type Msg = { from: "bot" | "user"; text: string };
-
-function Bubble({ m }: { m: Msg }) {
-  return (
-    <div className={cn("max-w-[85%] rounded-xl px-3 py-2 text-sm", m.from === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-card border border-border")}>
-      {m.text.split("\n").map((l, i) => {
-        const h = /^\*\*(.+)\*\*$/.exec(l);
-        if (h) return <p key={i} className="mt-1 font-semibold text-primary">{h[1]}</p>;
-        if (l.startsWith("- ")) return <p key={i} className="pl-3 before:-ml-3 before:mr-1 before:content-['•']">{l.slice(2)}</p>;
-        return l ? <p key={i}>{l}</p> : <div key={i} className="h-2" />;
-      })}
-    </div>
-  );
-}
-
 function Diagnosis() {
-  const { line, scenario, complaintDraft, logComplaint, cancelTicket, profileId, setProfile } = useAppState();
+  const { line, scenario, complaintDraft, logComplaint, cancelTicket, tickets, profileId, setProfile } = useAppState();
   const t = lineTones(line);
   const [confirming, setConfirming] = useState(false);
   const [summary, setSummary] = useState("");
   const [ticketId, setTicketId] = useState<string | null>(null);
   const [copiedContext, setCopiedContext] = useState(false);
-  const greeting = (): Msg => ({ from: "bot", text: `Hi ${scenario.state.subscriber.name.split(" ")[0]}, I can see your live line status. Describe your internet issue.` });
-  const [messages, setMessages] = useState<Msg[]>([greeting()]);
-  const [input, setInput] = useState("");
-  const [awaiting, setAwaiting] = useState<ChatTurn["awaitingConfirmation"]>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
-
   // Live context is built automatically from the active subscriber/scenario — no manual pasting.
   const liveTelemetry = useMemo(() => buildDiagnosticContext(scenario, line), [line, scenario]);
   const formattedContextSummary = useMemo(() => formatContextText(liveTelemetry), [liveTelemetry]);
 
-  useEffect(() => {
-    setMessages([greeting()]);
-    setAwaiting(null);
-  }, [scenario.id]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [messages]);
-
   const clientContext = useMemo(() => clientContextFor(line), [line]);
 
-  const handleTicketEvent = (ev: TicketEvent) => {
+  const handleTicketEvent = (ev: TicketEvent): boolean => {
     if (ev.type === "cancelled") {
-      cancelTicket(ev.ticketId);
       setTicketId((cur) => (cur === ev.ticketId ? null : cur));
+      return cancelTicket(ev.ticketId);
     } else {
       setTicketId(logComplaint([ev.summary, `Logged by the AI agent for ${line.subscriber.name} (${line.subscriber.id}).`], { id: ev.ticketId, status: ev.status }));
+      return true;
     }
-  };
-
-  const send = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = input.trim();
-    if (!text) return;
-    setInput("");
-    const cancelId = cancelRequestId(text);
-    if (cancelId) {
-      const ok = cancelTicket(cancelId);
-      if (ok) setTicketId((cur) => (cur === cancelId ? null : cur));
-      setMessages((m) => [...m, { from: "user", text }, { from: "bot", text: ok ? `**Ticket Cancelled**\n- ${cancelId} was removed from My Requests.` : `I couldn't find an active ticket ${cancelId}.` }]);
-      setAwaiting(null);
-      return;
-    }
-    const turn = respond(line, text, awaiting);
-    const out: Msg[] = [{ from: "user", text }];
-    if (turn.draft) {
-      const id = logComplaint(turn.draft);
-      setTicketId(id);
-      out.push({ from: "bot", text: ticketCreatedReply(id) });
-    } else out.push({ from: "bot", text: turn.reply });
-    setAwaiting(turn.awaitingConfirmation);
-    setMessages((m) => [...m, ...out]);
   };
 
   useEffect(() => {
@@ -153,26 +96,7 @@ function Diagnosis() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="h-[600px] w-full overflow-hidden rounded-xl border border-primary/30 bg-background shadow-card">
-          {BOTPRESS_CLIENT_ID ? (
-            <VdkEdgeWebchat context={clientContext} onTicketEvent={handleTicketEvent} />
-          ) : (
-          <div className="flex size-full flex-col" aria-label="FixMyLine AI agent chat">
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {messages.map((m, i) => <Bubble key={i} m={m} />)}
-              <div ref={endRef} />
-            </div>
-            <form onSubmit={send} className="flex gap-2 border-t border-border p-3">
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Describe your internet issue..."
-                aria-label="Message"
-                className="flex-1 rounded-xl border border-input bg-background/60 px-3 text-sm outline-hidden focus:border-primary"
-              />
-              <Button type="submit" size="sm" aria-label="Send"><Send className="size-4" /></Button>
-            </form>
-          </div>
-          )}
+          <VdkEdgeWebchat context={clientContext} tickets={tickets} onTicketEvent={handleTicketEvent} />
         </div>
 
         <aside className="space-y-4">

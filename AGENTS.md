@@ -37,5 +37,5 @@ use the editor.
 
 ## Smart Diagnosis
 - Diagnosis rules, demo profiles and chat context live in src/lib/diagnosticsEngine.ts; replies are English-only and follow area -> quota -> line/router/telemetry -> local priority. Why: one deterministic source for chat context and ticket drafts.
-- Smart Diagnosis uses the embedded Botpress `VdkEdgeWebchat` (src/components/vdk-edge-webchat.tsx) when `BOTPRESS_CLIENT_ID` is set, else the local `respond()` chat. Why: the agent must work without freezing even before Botpress is configured.
-- Botpress mounts once in a useEffect; client card context is pushed via updateUser/sendEvent on change, and ticket_created/ticket_cancelled custom events (or ticket text) sync My Requests through src/lib/botpress-sync.ts. Why: user never types client ID; cancelled tickets leave the list.
+- Smart Diagnosis chat is always the Botpress Edge Webchat (`window.VdkEdgeWebchat.mount`) in `#edge-chat`, config in src/lib/botpress-config.ts; no local hardcoded replies. Why: user requirement.
+- Botpress mounts once in a useEffect; client card context is pushed via VdkEdgeWebchat.setUserData + mount context; the bot calls client actions create_ticket/cancel_ticket/list_tickets/get_client_context (ticket text is a fallback) that sync My Requests through src/lib/botpress-sync.ts. Why: user never types client ID; cancelled tickets leave the list.

@@ -1,3 +1,6 @@
-/** Botpress Webchat Client ID (public). Empty = Smart Diagnosis uses the built-in assistant. */
-export const BOTPRESS_CLIENT_ID = "";
-export const BOTPRESS_INJECT_URL = "https://cdn.botpress.cloud/webchat/v3.3/inject.js";
+/** Botpress Edge Webchat (public values). */
+export const EDGE_BOT_ID = "e8389a9c-6fb0-44fb-a037-df6cff0b3b34";
+export const EDGE_BASE_URL = "https://vdk-viber-runtime-prod.bot.botpress.host";
+export const EDGE_CONFIG_URL = `${EDGE_BASE_URL}/edge/bots/${EDGE_BOT_ID}/config`;
+export const EDGE_CSS_URL = `${EDGE_BASE_URL}/edge/webchat.css`;
+export const EDGE_SCRIPT_URL = `${EDGE_BASE_URL}/edge/webchat.js`;
