@@ -28,3 +28,14 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All subscriber, scenario, ticket and diagnosis logic lives in `src/lib/fixmyline.ts` as pure functions; pages never compute causes themselves. Why: the assistant must stay deterministic and testable (`src/test/fixmyline.test.ts`).
+- Shared app state (active scenario, chat, tickets, activity) lives in `AppStateProvider` (`src/lib/app-state.tsx`), mounted in `__root.tsx`. Why: every tab must reflect the same data instantly.
+- Shared UI primitives (Button, Card, Badge, Stat, PageHeader) live in `src/components/fx.tsx` and use design tokens from `src/styles.css` only. Why: one consistent dark/orange theme.
+
+## Smart Diagnosis
+- Diagnosis rules, demo profiles and chat context live in src/lib/diagnosticsEngine.ts; replies are English-only and follow area -> quota -> line/router/telemetry -> local priority. Why: one deterministic source for chat context and ticket drafts.
+- Smart Diagnosis uses the embedded Botpress `VdkEdgeWebchat` (src/components/vdk-edge-webchat.tsx) when `BOTPRESS_CLIENT_ID` is set, else the local `respond()` chat. Why: the agent must work without freezing even before Botpress is configured.
+- Botpress mounts once in a useEffect; client card context is pushed via updateUser/sendEvent on change, and ticket_created/ticket_cancelled custom events (or ticket text) sync My Requests through src/lib/botpress-sync.ts. Why: user never types client ID; cancelled tickets leave the list.

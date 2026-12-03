@@ -1,0 +1,1 @@
+[{"capability":"code","source":"code-archive","outcome":"migrate","status":"verified","next_action":null},{"capability":"database/auth","source":"none","outcome":"none","status":"verified","next_action":"in-memory demo state only"},{"capability":"botpress","source":"embed","outcome":"preserve","status":"pending","next_action":"Client ID from user"}]
