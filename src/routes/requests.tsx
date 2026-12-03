@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ClipboardCheck, Mail, MessageCircle, Phone, ShieldCheck, Ticket as TicketIcon, Wrench } from "lucide-react";
-import { Badge, Card, PageHeader } from "@/components/fx";
+import { Badge, Button, Card, PageHeader } from "@/components/fx";
+import { cn } from "@/lib/utils";
 import { useAppState } from "@/lib/app-state";
 import { SUPPORT_CONTACT, type Activity, type TicketStatus, type Tone } from "@/lib/fixmyline";
 
@@ -25,7 +26,18 @@ export const Route = createFileRoute("/requests")({
 const statusTone: Record<TicketStatus, Tone> = {
   "Under Review": "warn",
   "Escalated to Support": "info",
+  "Pending Review": "warn",
+  "Forwarded to Operations": "info",
   Resolved: "ok",
+};
+
+const PROGRESS = ["Submitted", "In review", "With operations", "Resolved"] as const;
+const progressStep: Record<TicketStatus, number> = {
+  "Pending Review": 1,
+  "Under Review": 1,
+  "Escalated to Support": 2,
+  "Forwarded to Operations": 2,
+  Resolved: 3,
 };
 
 const kindIcon: Record<Activity["kind"], typeof Wrench> = {
@@ -35,7 +47,7 @@ const kindIcon: Record<Activity["kind"], typeof Wrench> = {
 };
 
 function Requests() {
-  const { tickets, activity } = useAppState();
+  const { tickets, activity, cancelTicket } = useAppState();
   const open = tickets.find((t) => t.status !== "Resolved");
 
   return (
@@ -67,6 +79,21 @@ function Requests() {
                 )}
                 <p className="mt-3 text-sm font-medium">{t.summary[0]}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t.summary[1]}</p>
+                <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label={`Progress for ${t.id}`}>
+                  {PROGRESS.map((label, i) => (
+                    <li key={label} className="min-w-0">
+                      <span className={cn("block h-1.5 rounded-full", i <= progressStep[t.status] ? "bg-primary" : "bg-border")} />
+                      <span className={cn("mt-1 block truncate text-[11px]", i <= progressStep[t.status] ? "text-foreground" : "text-muted-foreground")}>{label}</span>
+                    </li>
+                  ))}
+                </ol>
+                {t.status !== "Resolved" && (
+                  <div className="mt-3 flex justify-end">
+                    <Button size="sm" variant="ghost" onClick={() => cancelTicket(t.id)} aria-label={`Cancel ticket ${t.id}`}>
+                      Cancel ticket
+                    </Button>
+                  </div>
+                )}
               </Card>
             ))}
           </div>

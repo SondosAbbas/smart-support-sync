@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelRequestId, parseTicketEvent, parseTicketFromBotText } from "@/lib/botpress-sync";
+import { cancelRequestId, isApprovalReply, isTicketDraft, parseTicketEvent, parseTicketFromBotText, ticketFromDraft } from "@/lib/botpress-sync";
 
 describe("botpress ticket sync", () => {
   it("reads a created ticket event", () => {
@@ -19,5 +19,16 @@ describe("botpress ticket sync", () => {
   it("finds the ticket the user wants to cancel", () => {
     expect(cancelRequestId("please cancel ticket tkt-5137")).toBe("TKT-5137");
     expect(cancelRequestId("cancel")).toBeNull();
+  });
+  it("recognises a draft and a yes approval", () => {
+    expect(isTicketDraft("Ticket Draft Ready for Review\n- Summary: Line down\nCreate this ticket now? (yes/no)")).toBe(true);
+    expect(isApprovalReply("yes please")).toBe(true);
+    expect(isApprovalReply("no")).toBe(false);
+  });
+  it("builds a ticket from an approved draft without an ID", () => {
+    expect(ticketFromDraft("Ticket Draft\n- Summary: Router offline\nForwarded to operations")).toEqual({
+      type: "created", summary: "Router offline", status: "Forwarded to Operations",
+    });
+    expect(ticketFromDraft("Ticket Draft\nSummary: Slow speed").status).toBe("Pending Review");
   });
 });

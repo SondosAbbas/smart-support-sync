@@ -39,7 +39,7 @@ export const Route = createFileRoute("/diagnosis")({
 });
 
 function Diagnosis() {
-  const { line, scenario, complaintDraft, logComplaint, cancelTicket, tickets, profileId, setProfile } = useAppState();
+  const { line, scenario, complaintDraft, logComplaint, cancelTicket, renameTicket, tickets, profileId, setProfile } = useAppState();
   const t = lineTones(line);
   const [confirming, setConfirming] = useState(false);
   const [summary, setSummary] = useState("");
@@ -51,14 +51,22 @@ function Diagnosis() {
 
   const clientContext = useMemo(() => clientContextFor(line), [line]);
 
-  const handleTicketEvent = (ev: TicketEvent): boolean => {
+  const handleTicketEvent = (ev: TicketEvent): string | boolean => {
     if (ev.type === "cancelled") {
       setTicketId((cur) => (cur === ev.ticketId ? null : cur));
       return cancelTicket(ev.ticketId);
-    } else {
-      setTicketId(logComplaint([ev.summary, `Logged by the AI agent for ${line.subscriber.name} (${line.subscriber.id}).`], { id: ev.ticketId, status: ev.status }));
-      return true;
     }
+    const id = logComplaint(
+      [ev.summary || complaintDraft[0], `Approved in chat for ${line.subscriber.name} (${line.subscriber.id}).`],
+      { ...(ev.ticketId ? { id: ev.ticketId } : {}), status: ev.status },
+    );
+    setTicketId(id);
+    return id;
+  };
+
+  const handleTicketRenamed = (fromId: string, toId: string) => {
+    renameTicket(fromId, toId);
+    setTicketId((cur) => (cur === fromId ? toId : cur));
   };
 
   useEffect(() => {
@@ -96,7 +104,7 @@ function Diagnosis() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="h-[600px] w-full overflow-hidden rounded-xl border border-primary/30 bg-background shadow-card">
-          <VdkEdgeWebchat context={clientContext} tickets={tickets} onTicketEvent={handleTicketEvent} />
+          <VdkEdgeWebchat context={clientContext} tickets={tickets} onTicketEvent={handleTicketEvent} onTicketRenamed={handleTicketRenamed} />
         </div>
 
         <aside className="space-y-4">

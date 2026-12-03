@@ -492,7 +492,12 @@ export function buildGroundedPrompt(s: LineState, userText: string): string {
 
 /* ---------- tickets + activity ---------- */
 
-export type TicketStatus = "Under Review" | "Escalated to Support" | "Resolved";
+export type TicketStatus =
+  | "Under Review"
+  | "Escalated to Support"
+  | "Pending Review"
+  | "Forwarded to Operations"
+  | "Resolved";
 
 export interface Ticket {
   id: string;

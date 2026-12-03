@@ -30,6 +30,8 @@ interface AppState {
   logComplaint: (summary: [string, string], opts?: { id?: string; status?: TicketStatus }) => string;
   /** Removes a cancelled ticket from My Requests. Returns false when it was not listed. */
   cancelTicket: (id: string) => boolean;
+  /** Replaces a locally assigned ticket ID with the one the agent issued. */
+  renameTicket: (fromId: string, toId: string) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -101,6 +103,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  const renameTicket = useCallback((fromId: string, toId: string) => {
+    if (fromId === toId || ticketsRef.current.some((t) => t.id === toId)) return;
+    const swap = (list: Ticket[]) => list.map((t) => (t.id === fromId ? { ...t, id: toId } : t));
+    ticketsRef.current = swap(ticketsRef.current);
+    setTickets(swap);
+  }, []);
+
   const value = useMemo<AppState>(
     () => ({
       scenario,
@@ -113,8 +122,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setProfile,
       logComplaint,
       cancelTicket,
+      renameTicket,
     }),
-    [scenario, tickets, activity, complaint, setScenario, profileId, setProfile, logComplaint, cancelTicket],
+    [scenario, tickets, activity, complaint, setScenario, profileId, setProfile, logComplaint, cancelTicket, renameTicket],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

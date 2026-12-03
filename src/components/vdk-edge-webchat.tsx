@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { EDGE_BASE_URL, EDGE_BOT_ID, EDGE_CONFIG_URL, EDGE_CSS_URL, EDGE_SCRIPT_URL } from "@/lib/botpress-config";
-import { parseTicketEvent, parseTicketFromBotText, type ClientContext, type TicketEvent } from "@/lib/botpress-sync";
+import {
+  isApprovalConfirmation,
+  isApprovalReply,
+  isTicketDraft,
+  parseTicketEvent,
+  parseTicketFromBotText,
+  ticketFromDraft,
+  type ClientContext,
+  type TicketEvent,
+} from "@/lib/botpress-sync";
 import type { Ticket } from "@/lib/fixmyline";
 
 type Off = () => void;
@@ -58,10 +67,12 @@ export function VdkEdgeWebchat({
   context,
   tickets,
   onTicketEvent,
+  onTicketRenamed,
 }: {
   context: ClientContext;
   tickets: Ticket[];
-  onTicketEvent: (e: TicketEvent) => boolean | void;
+  onTicketEvent: (e: TicketEvent) => string | boolean;
+  onTicketRenamed: (fromId: string, toId: string) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
@@ -71,12 +82,16 @@ export function VdkEdgeWebchat({
   ticketsRef.current = tickets;
   const onEvent = useRef(onTicketEvent);
   onEvent.current = onTicketEvent;
+  const onRename = useRef(onTicketRenamed);
+  onRename.current = onTicketRenamed;
 
   // Mount once with cleanup; the chat never re-mounts on client switches.
   useEffect(() => {
     let disposed = false;
     let instance: EdgeInstance | null = null;
     let offMsg: Off | null = null;
+    let draft: string | null = null;
+    let localId: string | null = null;
     const host = hostRef.current;
     if (!host) return;
     const target = document.createElement("div");
@@ -114,10 +129,42 @@ export function VdkEdgeWebchat({
           },
           onConversationChange: (conv: EdgeConversation) => {
             offMsg?.();
+            draft = null;
+            localId = null;
             offMsg = conv.on("message", (m) => {
-              if ((m as Record<string, unknown> | null)?.["direction"] === "outgoing") return;
-              const ev = parseTicketEvent((m as Record<string, unknown>)["payload"]) ?? parseTicketFromBotText(textOf(m));
-              if (ev) onEvent.current(ev);
+              const msg = (m ?? {}) as Record<string, unknown>;
+              if (msg["replayed"]) return; // history, already synced
+              const text = textOf(msg);
+              if (msg["direction"] === "outgoing") {
+                // User approved the pending draft: log it right away.
+                if (draft && isApprovalReply(text)) {
+                  const ev = ticketFromDraft(draft);
+                  const id = onEvent.current(ev);
+                  localId = typeof id === "string" && !ev.ticketId ? id : null;
+                  draft = null;
+                }
+                return;
+              }
+              const ev = parseTicketEvent(msg["payload"]) ?? parseTicketFromBotText(text);
+              if (ev?.type === "created" && ev.ticketId && localId) {
+                onRename.current(localId, ev.ticketId); // agent assigned its own ID
+                localId = null;
+                return;
+              }
+              if (ev) {
+                onEvent.current(ev);
+                draft = null;
+                return;
+              }
+              if (draft && isApprovalConfirmation(text)) {
+                onEvent.current(ticketFromDraft(draft, text));
+                draft = null;
+                return;
+              }
+              if (isTicketDraft(text)) {
+                draft = text;
+                localId = null;
+              }
             });
           },
         });

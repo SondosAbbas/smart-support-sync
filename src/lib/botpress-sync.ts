@@ -26,11 +26,11 @@ export function clientContextFor(s: LineState): ClientContext {
 }
 
 export type TicketEvent =
-  | { type: "created"; ticketId: string; summary: string; status: TicketStatus }
+  | { type: "created"; ticketId?: string; summary: string; status: TicketStatus }
   | { type: "cancelled"; ticketId: string };
 
 const TICKET_ID = /\b([A-Z]{2,5}-\d{3,8})\b/;
-const STATUSES: TicketStatus[] = ["Under Review", "Escalated to Support", "Resolved"];
+const STATUSES: TicketStatus[] = ["Under Review", "Escalated to Support", "Pending Review", "Forwarded to Operations", "Resolved"];
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -77,4 +77,28 @@ export function parseTicketFromBotText(text: string): TicketEvent | null {
 export function cancelRequestId(text: string): string | null {
   if (!/\bcancel/i.test(text)) return null;
   return TICKET_ID.exec(text.toUpperCase())?.[1] ?? null;
+}
+
+/** True when an agent message shows a ticket draft waiting for the user's approval. */
+export function isTicketDraft(botText: string): boolean {
+  return /ticket/i.test(botText) && /\b(draft|create (this|it|a) ticket|shall i (create|log|open)|should i (create|log|open)|confirm|approve|\(yes\/no\))/i.test(botText);
+}
+
+/** User reply that approves the pending draft. */
+export function isApprovalReply(userText: string): boolean {
+  return /^\s*(yes|yeah|yep|y|ok|okay|sure|confirm(ed)?|approve(d)?|go ahead|please do|do it|نعم|ايوه|أيوه|اه|موافق)\b/i.test(userText);
+}
+
+/** Agent message confirming the draft was approved, even without a ticket ID. */
+export function isApprovalConfirmation(botText: string): boolean {
+  return /ticket/i.test(botText) && /\b(approved|has been (created|logged|submitted|registered|opened)|successfully (created|logged|submitted))\b/i.test(botText);
+}
+
+/** Builds a ticket from a draft the user approved. */
+export function ticketFromDraft(draftText: string, confirmText = ""): Extract<TicketEvent, { type: "created" }> {
+  const all = `${draftText}\n${confirmText}`;
+  const id = TICKET_ID.exec(confirmText.toUpperCase())?.[1] ?? TICKET_ID.exec(draftText.toUpperCase())?.[1];
+  const summary = /(?:summary|issue)\s*[:\-]\s*(.+)/i.exec(all)?.[1]?.split("\n")[0]?.replace(/\*+/g, "").trim();
+  const status: TicketStatus = /operations|forward|escalat|technician|field team/i.test(all) ? "Forwarded to Operations" : "Pending Review";
+  return { type: "created", ...(id ? { ticketId: id } : {}), summary: summary || "", status };
 }
